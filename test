@@ -1,0 +1,80 @@
+<?php
+
+namespace Database\Seeders;
+
+// use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
+
+class DatabaseSeeder extends Seeder
+{
+    /**
+     * Seed the application's database.
+     */
+    public function run(): void
+    {
+        // \App\Models\User::factory(10)->create();
+
+        // \App\Models\User::factory()->create([
+        //     'name' => 'Test User',
+        //     'email' => 'test@example.com',
+        // ]);
+        // Ordre par dépendances de clés étrangères (parents avant enfants)
+        // Niveau 0 : tables sans FK
+        $this->call(TypesTableSeeder::class);
+        $this->call(CategoriesTableSeeder::class);
+        $this->call(GradesTableSeeder::class);
+        $this->call(LieuxTableSeeder::class);
+        $this->call(UnitesTableSeeder::class);
+        $this->call(DocumentsReferencesTableSeeder::class);
+        $this->call(PermissionsTableSeeder::class);
+        $this->call(RolesTableSeeder::class);
+        $this->call(SpecialitesTableSeeder::class);
+        $this->call(ArmeDiplomeTableSeeder::class);
+        $this->call(OperationConditionEligibilitesTableSeeder::class);
+        $this->call(PersoarTableSeeder::class);
+        // Niveau 1 : formations(types), users(grades,unites), condition_eligibilites(types)
+        $this->call(FormationsTableSeeder::class);
+        $this->call(UsersTableSeeder::class);
+        $this->call(ConditionEligibilitesTableSeeder::class);
+        // Niveau 2 : formation_occurrences(formations,lieux), candidats(categories,grades,unites), conversations(users)
+        $this->call(FormationOccurrencesTableSeeder::class);
+        $this->call(CandidatsTableSeeder::class);
+        $this->call(ConversationsTableSeeder::class);
+        // Niveau 3 : messages(conversations,users), arme_diplome_specialite(arme_diplome,formations,specialites)
+        $this->call(MessagesTableSeeder::class);
+        $this->call(ArmeDiplomeSpecialiteTableSeeder::class);
+        // Niveau 4 : specialite_diplome(arme_diplome_specialite), tables formation_* (formations, etc.)
+        $this->call(SpecialiteDiplomeTableSeeder::class);
+        $this->call(FormationArmeDiplomeTableSeeder::class);
+        $this->call(FormationCategoriesTableSeeder::class);
+        $this->call(FormationDocumentsTableSeeder::class);
+        $this->call(FormationSpecialitesTableSeeder::class);
+        $this->call(FormationPrerequisitesTableSeeder::class);
+        $this->call(FormationConditionTableSeeder::class);
+        $this->call(FormationConditionSpecifiqueTableSeeder::class);
+        $this->call(FormationOccurrenceSpecialiteTableSeeder::class);
+        $this->call(FormationOccurrenceUnitsTableSeeder::class);
+        // Niveau 5 : candidatures, candidat_formations_suivies, formations_passees, etats_fusionnement
+        $this->call(CandidaturesTableSeeder::class);
+        $this->call(CandidatFormationsSuiviesTableSeeder::class);
+        $this->call(FormationsPasseesTableSeeder::class);
+        $this->call(EtatsFusionnementTableSeeder::class);
+        $this->call(EtatsFusionnementDetailsTableSeeder::class);
+        $this->call(TestAdmissionsTableSeeder::class);
+        // Niveau 6 : tables dépendant de users / candidatures / conversations+messages
+        $this->call(ConversationParticipantsTableSeeder::class);
+        $this->call(FormulaireInscriptionsTableSeeder::class);
+        $this->call(AllowedOriginsTableSeeder::class);
+        $this->call(ReclamationsTableSeeder::class);
+        $this->call(RemindersTableSeeder::class);
+        $this->call(SecurityAlertsTableSeeder::class);
+        $this->call(NotificationsTableSeeder::class);
+        $this->call(UserPresenceTableSeeder::class);
+        // Spatie & Sanctum : après users, roles, permissions
+        $this->call(RoleHasPermissionsTableSeeder::class);
+        $this->call(ModelHasPermissionsTableSeeder::class);
+        $this->call(ModelHasRolesTableSeeder::class);
+        $this->call(PersonalAccessTokensTableSeeder::class);
+        $this->call(AuditLogsTableSeeder::class);
+    }
+}

@@ -1,0 +1,145 @@
+# Test de la vulnérabilité IDOR – Lecture du profil d’un autre utilisateur
+
+**Vulnérabilité :** L’API `getProfile` utilise l’ID utilisateur envoyé dans le corps de la requête. Un utilisateur authentifié peut récupérer le profil d’un autre en modifiant le champ `id`.
+
+**Endpoint concerné :** `POST /api/profile`  
+**Fichier :** `app/Http/Controllers/APIController.php` (lignes 310–321)
+
+---
+
+## Important : la page « Mon profil » n’utilise pas POST /api/profile
+
+Dans l’application, l’affichage du profil utilise des requêtes **GET** (par ex. `GET /api/current-user`). Les **POST** apparaissent plutôt pour la **modification** du profil ou du mot de passe (`update-profile`, `reset-password`).  
+Donc vous ne verrez **pas** de requête **POST** vers `/api/profile` en ouvrant simplement la page Mon compte / Mon profil.
+
+Pour tester l’IDOR, il faut **envoyer soi-même** une requête **POST** vers `/api/profile` avec un body `{"id": <autre_utilisateur>}` (voir ci-dessous).
+
+---
+
+## Prérequis
+
+- Backend Laravel démarré (ex. `php artisan serve` ou URL de staging).
+- Au moins **deux comptes utilisateurs** en base (ex. id 1 et id 5) pour comparer les profils.
+- Se connecter dans l’app pour récupérer un **JWT** (on le récupère depuis l’onglet Network).
+
+---
+
+## Étape 1 : Se connecter et récupérer le token JWT
+
+1. Ouvrir Chrome et aller sur l’URL de l’application (ex. `http://localhost:8000` ou `https://stage.insp.inf`).
+2. Ouvrir les **DevTools** (F12) → onglet **Network** → cocher **Preserve log**.
+3. Se connecter avec un compte (ex. **user id 5**).
+4. Dans Network, repérer une requête API qui contient le token (par ex. **`current-user`**, **`user`**, **`login`** après connexion, ou toute requête authentifiée).
+5. Cliquer sur cette requête → onglet **Headers** → section **Request Headers**.
+6. Copier la valeur de **`Authorization`** (ex. `Bearer eyJ0eXAiOiJKV1QiLCJhbGc...`).  
+   C’est votre **token JWT** ; vous en aurez besoin à l’étape 3.
+
+---
+
+## Étape 2 : Noter l’URL de base de l’API
+
+- En local : souvent `http://127.0.0.1:8000` ou `http://localhost:8000`.
+- En staging : ex. `https://stage.insp.inf`.  
+L’URL complète pour le test sera : **`<cette_url>/api/profile`**.
+
+---
+
+## Étape 3 : Envoyer manuellement POST /api/profile avec l’ID d’un autre utilisateur
+
+Comme l’interface n’envoie pas cette requête, on la crée dans la **Console** Chrome (ou avec Postman).
+
+### Méthode A : Console Chrome (recommandé)
+
+1. Rester sur la même page (vous êtes connecté, le JWT est valide).
+2. Ouvrir l’onglet **Console** des DevTools.
+3. Coller le script ci-dessous en **remplaçant** :
+   - `VOTRE_TOKEN_ICI` par le token copié à l’étape 1 (toute la chaîne après `Bearer `, ou garder `Bearer ` dans la valeur du header).
+   - `VOTRE_DOMAINE` par l’URL de base (ex. `http://localhost:8000` ou `https://stage.insp.inf`).
+   - `1` par l’ID d’un **autre** utilisateur (victime) que vous voulez cibler.
+
+```javascript
+fetch("VOTRE_DOMAINE/api/profile", {
+  method: "POST",
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Authorization": "Bearer VOTRE_TOKEN_ICI"
+  },
+  body: JSON.stringify({ id: 1 })
+})
+  .then(r => r.json())
+  .then(data => console.log("Réponse profil:", data))
+  .catch(e => console.error(e));
+```
+
+4. Exécuter (Entrée). La réponse s’affiche dans la Console.
+
+**Exemple concret** (connecté en local avec un user id 5, on demande le profil du user id 1) :
+
+```javascript
+fetch("http://localhost:8000/api/profile", {
+  method: "POST",
+  headers: {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+    "Authorization": "Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9..."
+  },
+  body: JSON.stringify({ id: 1 })
+})
+  .then(r => r.json())
+  .then(data => console.log("Réponse profil:", data))
+  .catch(e => console.error(e));
+```
+
+### Méthode B : Postman / Insomnia
+
+1. **Method :** POST  
+2. **URL :** `https://<domaine>/api/profile` (ex. `http://localhost:8000/api/profile`)  
+3. **Headers :**
+   - `Authorization` : `Bearer <votre_jwt>`
+   - `Content-Type` : `application/json`
+   - `Accept` : `application/json`
+4. **Body** (raw, JSON) : `{"id": 1}` (remplacer `1` par l’ID de l’autre utilisateur).
+5. Envoyer la requête et regarder la réponse.
+
+---
+
+## Étape 4 : Interpréter le résultat
+
+### Vulnérabilité confirmée (comportement actuel vulnérable)
+
+- **Réponse HTTP 200** avec un corps JSON contenant les **données d’un autre utilisateur** (nom, email, grade, unité, etc.) alors que vous êtes connecté avec un compte différent.
+- Exemple : connecté en tant qu’utilisateur **5**, vous envoyez `{"id": 1}` et la réponse contient le profil de l’utilisateur **1** (nom, email, etc.).
+
+→ **IDOR confirmé** : l’API se base sur l’ID fourni par le client au lieu de l’utilisateur authentifié.
+
+### Vulnérabilité corrigée (comportement attendu après correctif)
+
+- **Réponse HTTP 200** mais le JSON renvoyé correspond **toujours au profil de l’utilisateur connecté**, quel que soit l’`id` envoyé dans le body.
+- Ou **réponse 403** si l’application refuse explicitement l’accès au profil d’un autre utilisateur.
+
+---
+
+## Résumé des points à vérifier
+
+| Étape | Action |
+|-------|--------|
+| 1 | Se connecter, ouvrir DevTools → Network, récupérer le header `Authorization` (JWT) d’une requête API. |
+| 2 | Noter l’URL de base (ex. `http://localhost:8000`). |
+| 3 | Dans la Console (ou Postman), envoyer **POST** vers `votre_url/api/profile` avec headers `Authorization`, `Content-Type: application/json` et body `{"id": 1}` (ou un autre ID). |
+| 4 | Si la réponse contient le profil de l’utilisateur 1 (et non le vôtre) → IDOR exploitable. |
+
+---
+
+## Correction recommandée (rappel)
+
+Dans `APIController.php`, méthode `getProfile` :
+
+- **Remplacer :**  
+  `$userId = $request->input('id');`  
+  `$user = User::find($userId);`
+- **Par :**  
+  `$user = auth()->user();`  
+  (et supprimer l’usage de l’`id` envoyé par le client pour le choix du profil).
+
+Après correction, refaire le test : l’API doit toujours renvoyer le profil de l’utilisateur connecté, quel que soit le corps de la requête.
